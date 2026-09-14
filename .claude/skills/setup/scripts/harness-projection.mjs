@@ -9223,6 +9223,17 @@ function normalizedChoice(answer, choices) {
   const value = answer.trim().toLowerCase();
   return choices.includes(value) ? { accepted: true, value } : { accepted: false };
 }
+function parseIndexedChoice(answer, values, emptyValue) {
+  const selection = answer.trim();
+  if (selection === "") {
+    return emptyValue === void 0 ? { accepted: false } : { accepted: true, value: emptyValue };
+  }
+  if (/^\d+$/.test(selection)) {
+    const picked = values[Number(selection) - 1];
+    return picked === void 0 ? { accepted: false } : { accepted: true, value: picked };
+  }
+  return normalizedChoice(answer, values);
+}
 async function promptGenericDisposition(prompts, ui, { sourceField, sourcePath, sourceValue, status }) {
   ui.decision({
     sourcePath,
@@ -9237,12 +9248,7 @@ async function promptGenericDisposition(prompts, ui, { sourceField, sourcePath, 
     prompts,
     ui,
     "Choose 1=omit or 2=target-native: ",
-    (answer) => {
-      const value = answer.trim();
-      if (value === "1") return { accepted: true, value: "omit" };
-      if (value === "2") return { accepted: true, value: "target-native" };
-      return normalizedChoice(answer, ["omit", "target-native"]);
-    },
+    (answer) => parseIndexedChoice(answer, ["omit", "target-native"]),
     "Type 1/omit or 2/target-native."
   );
   if (disposition === "omit") {
@@ -9424,18 +9430,7 @@ function createInteractiveDecisionResolvers(prompts, ui) {
         prompts,
         ui,
         "Choose 1=widen, 2=omit, or name (Enter keeps current): ",
-        (answer) => {
-          const selection = answer.trim();
-          if (selection === "") {
-            return currentAction === void 0 ? { accepted: false } : { accepted: true, value: currentAction };
-          }
-          const actions = ["widen", "omit"];
-          if (/^\d+$/.test(selection)) {
-            const picked = actions[Number(selection) - 1];
-            return picked === void 0 ? { accepted: false } : { accepted: true, value: picked };
-          }
-          return normalizedChoice(answer, actions);
-        },
+        (answer) => parseIndexedChoice(answer, ["widen", "omit"], currentAction),
         "Type 1/widen or 2/omit."
       );
     },
@@ -9453,12 +9448,7 @@ function createInteractiveDecisionResolvers(prompts, ui) {
         prompts,
         ui,
         "Choose 1=keep or 2=discard: ",
-        (answer) => {
-          const value = answer.trim();
-          if (value === "1") return { accepted: true, value: "keep" };
-          if (value === "2") return { accepted: true, value: "discard" };
-          return normalizedChoice(answer, ["keep", "discard"]);
-        },
+        (answer) => parseIndexedChoice(answer, ["keep", "discard"]),
         "Type 1/keep or 2/discard."
       );
     }
@@ -9873,6 +9863,19 @@ function readFrontmatter(contents) {
   }
   return { kind: "mapping", length: match[0].length, metadata };
 }
+function requireMappingFrontmatter(sourcePath, contents) {
+  const frontmatter = readFrontmatter(contents);
+  if (frontmatter.kind === "absent") {
+    throw new Error(`${sourcePath}: expected YAML frontmatter`);
+  }
+  if (frontmatter.kind === "invalid") {
+    throw new Error(`${sourcePath}: ${frontmatter.error}`);
+  }
+  if (frontmatter.kind === "not-mapping") {
+    throw new Error(`${sourcePath}: frontmatter must be a YAML mapping`);
+  }
+  return frontmatter;
+}
 
 // src/scoped-instructions.mjs
 var import_yaml3 = __toESM(require_dist(), 1);
@@ -9987,16 +9990,7 @@ async function collectProjectionIssues(plan, { staleDescription }) {
 
 // src/scoped-instructions.mjs
 function parseCanonicalInstruction(sourcePath, contents) {
-  const frontmatter = readFrontmatter(contents);
-  if (frontmatter.kind === "absent") {
-    throw new Error(`${sourcePath}: expected YAML frontmatter`);
-  }
-  if (frontmatter.kind === "invalid") {
-    throw new Error(`${sourcePath}: ${frontmatter.error}`);
-  }
-  if (frontmatter.kind === "not-mapping") {
-    throw new Error(`${sourcePath}: frontmatter must be a YAML mapping`);
-  }
+  const frontmatter = requireMappingFrontmatter(sourcePath, contents);
   const metadata = frontmatter.metadata;
   if (!Array.isArray(metadata.paths) || metadata.paths.length === 0) {
     throw new Error(
@@ -10285,35 +10279,9 @@ var LEGACY_TARGET_TOOL_RESOLUTION_KEYS = [
   "targetToolAdmissions",
   "targetToolAdditions"
 ];
-function migrateLegacyTargetToolResolutions(store) {
-  let migrated = false;
-  for (const collection of ["agents", "instructions"]) {
-    const entries = store[collection];
-    if (!isPlainObject(entries)) {
-      continue;
-    }
-    for (const sourceDecisions of Object.values(entries)) {
-      if (!isPlainObject(sourceDecisions)) {
-        continue;
-      }
-      for (const legacyKey of LEGACY_TARGET_TOOL_RESOLUTION_KEYS) {
-        if (!Object.hasOwn(sourceDecisions, legacyKey)) {
-          continue;
-        }
-        if (!Object.hasOwn(sourceDecisions, TARGET_TOOL_RESOLUTIONS_KEY)) {
-          sourceDecisions[TARGET_TOOL_RESOLUTIONS_KEY] = sourceDecisions[legacyKey];
-        }
-        delete sourceDecisions[legacyKey];
-        migrated = true;
-      }
-    }
-  }
-  return migrated;
-}
 var KEPT_NAMES_KEY = "keptNames";
 var LEGACY_PORTABILITY_WAIVERS_KEY = "portabilityWaivers";
-function migrateLegacyKeptNames(store) {
-  let migrated = false;
+function forEachSourceDecisions(store, visit2) {
   for (const collection of ["agents", "instructions"]) {
     const entries = store[collection];
     if (!isPlainObject(entries)) {
@@ -10323,40 +10291,62 @@ function migrateLegacyKeptNames(store) {
       if (!isPlainObject(sourceDecisions)) {
         continue;
       }
-      if (Object.hasOwn(sourceDecisions, LEGACY_PORTABILITY_WAIVERS_KEY)) {
-        const legacy = sourceDecisions[LEGACY_PORTABILITY_WAIVERS_KEY];
-        const keptNames2 = isPlainObject(sourceDecisions[KEPT_NAMES_KEY]) ? sourceDecisions[KEPT_NAMES_KEY] : {};
-        if (isPlainObject(legacy)) {
-          for (const [reference, decision] of Object.entries(legacy)) {
-            if (Object.hasOwn(keptNames2, reference) || !isPlainObject(decision)) {
-              continue;
-            }
-            keptNames2[reference] = {
-              fingerprint: decision.fingerprint,
-              kept: decision.kept === true || decision.waived === true
-            };
-          }
-        }
-        sourceDecisions[KEPT_NAMES_KEY] = keptNames2;
-        delete sourceDecisions[LEGACY_PORTABILITY_WAIVERS_KEY];
-        migrated = true;
-      }
-      const keptNames = sourceDecisions[KEPT_NAMES_KEY];
-      if (!isPlainObject(keptNames)) {
-        continue;
-      }
-      for (const [reference, decision] of Object.entries(keptNames)) {
-        if (!isPlainObject(decision) || !Object.hasOwn(decision, "waived")) {
-          continue;
-        }
-        keptNames[reference] = {
-          fingerprint: decision.fingerprint,
-          kept: decision.kept === true || decision.waived === true
-        };
-        migrated = true;
-      }
+      visit2(sourceDecisions);
     }
   }
+}
+function migrateLegacyTargetToolResolutions(store) {
+  let migrated = false;
+  forEachSourceDecisions(store, (sourceDecisions) => {
+    for (const legacyKey of LEGACY_TARGET_TOOL_RESOLUTION_KEYS) {
+      if (!Object.hasOwn(sourceDecisions, legacyKey)) {
+        continue;
+      }
+      if (!Object.hasOwn(sourceDecisions, TARGET_TOOL_RESOLUTIONS_KEY)) {
+        sourceDecisions[TARGET_TOOL_RESOLUTIONS_KEY] = sourceDecisions[legacyKey];
+      }
+      delete sourceDecisions[legacyKey];
+      migrated = true;
+    }
+  });
+  return migrated;
+}
+function migrateLegacyKeptNames(store) {
+  let migrated = false;
+  forEachSourceDecisions(store, (sourceDecisions) => {
+    if (Object.hasOwn(sourceDecisions, LEGACY_PORTABILITY_WAIVERS_KEY)) {
+      const legacy = sourceDecisions[LEGACY_PORTABILITY_WAIVERS_KEY];
+      const keptNames2 = isPlainObject(sourceDecisions[KEPT_NAMES_KEY]) ? sourceDecisions[KEPT_NAMES_KEY] : {};
+      if (isPlainObject(legacy)) {
+        for (const [reference, decision] of Object.entries(legacy)) {
+          if (Object.hasOwn(keptNames2, reference) || !isPlainObject(decision)) {
+            continue;
+          }
+          keptNames2[reference] = {
+            fingerprint: decision.fingerprint,
+            kept: decision.kept === true || decision.waived === true
+          };
+        }
+      }
+      sourceDecisions[KEPT_NAMES_KEY] = keptNames2;
+      delete sourceDecisions[LEGACY_PORTABILITY_WAIVERS_KEY];
+      migrated = true;
+    }
+    const keptNames = sourceDecisions[KEPT_NAMES_KEY];
+    if (!isPlainObject(keptNames)) {
+      return;
+    }
+    for (const [reference, decision] of Object.entries(keptNames)) {
+      if (!isPlainObject(decision) || !Object.hasOwn(decision, "waived")) {
+        continue;
+      }
+      keptNames[reference] = {
+        fingerprint: decision.fingerprint,
+        kept: decision.kept === true || decision.waived === true
+      };
+      migrated = true;
+    }
+  });
   return migrated;
 }
 async function readDecisionStore(root) {
@@ -10387,8 +10377,13 @@ async function readDecisionStore(root) {
       `${DECISION_STORE_RELATIVE_PATH}: expected decisions schema version ${DECISION_STORE_SCHEMA_VERSION}`
     );
   }
-  const migrated = migrateLegacyTargetToolResolutions(store) || migrateLegacyKeptNames(store);
-  return { decisionStoreFile, migrated, store };
+  const migratedTargetTools = migrateLegacyTargetToolResolutions(store);
+  const migratedKeptNames = migrateLegacyKeptNames(store);
+  return {
+    decisionStoreFile,
+    migrated: migratedTargetTools || migratedKeptNames,
+    store
+  };
 }
 async function writeDecisionStore(decisionStoreFile, store) {
   await mkdir2(dirname3(decisionStoreFile), { recursive: true });
@@ -10443,6 +10438,34 @@ function saveDecisionResolutions(store, canonicalSource, resolutions, { bucket, 
 import { mkdir as mkdir3 } from "node:fs/promises";
 import { dirname as dirname4, join as join4 } from "node:path";
 var SETTINGS_RELATIVE_PATH = ".vscode/settings.json";
+var REQUIRED_FLAGS = Object.freeze([
+  ["chat.useAgentsMdFile", true],
+  ["chat.useClaudeMdFile", false],
+  ["chat.includeApplyingInstructions", true],
+  ["chat.includeReferencedInstructions", true]
+]);
+var REQUIRED_LOCATIONS = Object.freeze([
+  [
+    "chat.agentFilesLocations",
+    Object.freeze({
+      ".github/agents": true,
+      ".claude/agents": false
+    })
+  ],
+  [
+    "chat.instructionsFilesLocations",
+    Object.freeze({
+      ".github/instructions": true,
+      ".claude/rules": false
+    })
+  ],
+  [
+    "chat.agentSkillsLocations",
+    Object.freeze({
+      ".claude/skills": true
+    })
+  ]
+]);
 function objectSetting(settings, property) {
   const value = settings[property];
   if (value !== void 0 && !isPlainObject(value)) {
@@ -10456,46 +10479,24 @@ async function buildSettingsUpdate(root) {
     displayPath: SETTINGS_RELATIVE_PATH
   }) ?? "{\n}\n";
   const settings = parseJsoncObject(existing, SETTINGS_RELATIVE_PATH);
-  const configuredAgentLocations = objectSetting(
-    settings,
-    "chat.agentFilesLocations"
-  );
-  const configuredInstructionLocations = objectSetting(
-    settings,
-    "chat.instructionsFilesLocations"
-  );
-  const configuredSkillLocations = objectSetting(
-    settings,
-    "chat.agentSkillsLocations"
-  );
-  const agentLocations = {
-    ...configuredAgentLocations ?? {},
-    ".github/agents": true,
-    ".claude/agents": false
-  };
-  const instructionLocations = {
-    ...configuredInstructionLocations ?? {},
-    ".github/instructions": true,
-    ".claude/rules": false
-  };
-  const skillLocations = {
-    ...configuredSkillLocations ?? {},
-    ".claude/skills": true
-  };
-  let updated = setJsoncProperty(existing, "chat.useAgentsMdFile", true);
-  updated = setJsoncProperty(updated, "chat.useClaudeMdFile", false);
-  updated = setJsoncProperty(updated, "chat.includeApplyingInstructions", true);
-  updated = setJsoncProperty(updated, "chat.includeReferencedInstructions", true);
-  updated = setJsoncProperty(updated, "chat.agentFilesLocations", agentLocations);
-  updated = setJsoncProperty(
-    updated,
-    "chat.instructionsFilesLocations",
-    instructionLocations
-  );
-  updated = setJsoncProperty(updated, "chat.agentSkillsLocations", skillLocations);
+  let updated = existing;
+  for (const [property, value] of REQUIRED_FLAGS) {
+    updated = setJsoncProperty(updated, property, value);
+  }
+  for (const [property, required] of REQUIRED_LOCATIONS) {
+    updated = setJsoncProperty(updated, property, {
+      ...objectSetting(settings, property) ?? {},
+      ...required
+    });
+  }
   return {
     existing,
-    isConfigured: settings["chat.useAgentsMdFile"] === true && settings["chat.useClaudeMdFile"] === false && settings["chat.includeApplyingInstructions"] === true && settings["chat.includeReferencedInstructions"] === true && configuredAgentLocations?.[".github/agents"] === true && configuredAgentLocations?.[".claude/agents"] === false && configuredInstructionLocations?.[".github/instructions"] === true && configuredInstructionLocations?.[".claude/rules"] === false && configuredSkillLocations?.[".claude/skills"] === true,
+    isConfigured: REQUIRED_FLAGS.every(([property, value]) => settings[property] === value) && REQUIRED_LOCATIONS.every(([property, required]) => {
+      const configured = objectSetting(settings, property);
+      return Object.entries(required).every(
+        ([path, flag]) => configured?.[path] === flag
+      );
+    }),
     settingsFile,
     settingsRelativePath: SETTINGS_RELATIVE_PATH,
     updated
@@ -10608,16 +10609,7 @@ async function reconcileTargetToolResolutions({ canonicalSource, computedTools, 
 
 // src/projection.mjs
 function parseCanonicalAgent(sourcePath, contents) {
-  const frontmatter = readFrontmatter(contents);
-  if (frontmatter.kind === "absent") {
-    throw new Error(`${sourcePath}: expected YAML frontmatter`);
-  }
-  if (frontmatter.kind === "invalid") {
-    throw new Error(`${sourcePath}: ${frontmatter.error}`);
-  }
-  if (frontmatter.kind === "not-mapping") {
-    throw new Error(`${sourcePath}: frontmatter must be a YAML mapping`);
-  }
+  const frontmatter = requireMappingFrontmatter(sourcePath, contents);
   const metadata = frontmatter.metadata;
   if (typeof metadata.name !== "string" || typeof metadata.description !== "string") {
     throw new Error(`${sourcePath}: name and description must be strings`);

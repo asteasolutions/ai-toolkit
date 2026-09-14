@@ -1,0 +1,104 @@
+name: Release branch merge cascade
+
+# Weekly AI-assisted merge cascade. Copy this file into the target repository's
+# .github/workflows/ directory and copy cascade.mjs to the repository root.
+# All merge logic lives in the cascade.mjs. Edit non-secret CLI flags directly in
+# this workflow; configure the GitHub App credentials as repository Secrets.
+# See branch-merger/README.md.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # 06:00 UTC every Monday
+  workflow_dispatch: # allow manual / on-demand runs
+    inputs:
+      dry_run:
+        description: "Rehearse the cascade without pushing or opening PRs"
+        type: boolean
+        default: false
+
+# The default GITHUB_TOKEN checks out this repo and authenticates the Copilot CLI
+# (copilot-requests, billed to the org). All pushes and PR creation use the GitHub
+# App token minted below, which triggers the branches' own CI (the default token
+# would not) and can bypass branch protection.
+permissions:
+  contents: read
+  copilot-requests: write
+
+concurrency:
+  group: merge-cascade
+  cancel-in-progress: false # never interrupt a cascade mid-run
+
+jobs:
+  cascade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120 # overall job cap; per-resolution cap is --resolve-timeout
+    steps:
+      - name: Mint a GitHub App token for push + PR
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.MERGE_CASCADE_APP_ID }}
+          private-key: ${{ secrets.MERGE_CASCADE_APP_KEY }}
+
+      - name: Check out the cascade script
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1 # only the script is needed here; cascade.mjs clones origin itself
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Latest CLI required: GITHUB_TOKEN-based Copilot auth shipped July 2026.
+      - name: Install Copilot CLI
+        run: npm install -g @github/copilot
+
+      # If your gate command needs a toolchain (e.g. npm ci, a JDK, a lockfile
+      # package manager for --regenerate), add the setup step(s) here. Kept out of
+      # this template because it is target-repo specific — see README.md.
+
+      - name: Run merge cascade
+        id: cascade
+        env:
+          # For git push and gh. NOT COPILOT_*-prefixed, so cascade.mjs's agent-env
+          # filter strips it from the copilot subprocess (the security invariant).
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          # Copilot auth: the built-in GITHUB_TOKEN, valid for Copilot because of the
+          # copilot-requests: write permission above (requires the org policy "Allow use
+          # of Copilot CLI billed to the organization"; usage bills to the org). It must
+          # travel under the COPILOT_* name: cascade.mjs's agent-env filter strips
+          # GH_TOKEN/GITHUB_TOKEN as push credentials, and COPILOT_GITHUB_TOKEN is the
+          # one name that both authenticates copilot and survives the filter. Safe to
+          # hand to the agent — this token cannot push (contents: read only). If the org
+          # policy is off, substitute a user-owned fine-grained PAT with the Copilot
+          # Requests permission, stored as a secret (see README).
+          COPILOT_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }} # empty on scheduled runs
+        # ▼▼▼ EDIT FOR YOUR REPO ▼▼▼ — all non-token config is hardcoded here.
+        # Change the gate/teams/lockfiles/regenerate values below; delete any flag
+        # line your repo does not need (e.g. --lockfiles/--regenerate if no lockfile).
+        run: |
+          set -o pipefail
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          args=(
+            --remote "$remote"
+            --gate "npm ci && npm test"
+            --resolve-timeout 1200
+            --teams '{"team-alpha":"myorg/alpha-reviewers","_default":"myorg/release-managers"}'
+            --lockfiles "package-lock.json"
+            --regenerate "npm install --package-lock-only"
+          )
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          node cascade.mjs "${args[@]}" | tee "$RUNNER_TEMP/cascade.log"
+
+      - name: Render the per-branch report to the job summary
+        if: always() # always publish the report, including on a stopped chain
+        run: |
+          {
+            echo "### Release branch merge cascade"
+            echo ""
+            echo '```'
+            cat "$RUNNER_TEMP/cascade.log" 2>/dev/null || echo "(no report produced)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
