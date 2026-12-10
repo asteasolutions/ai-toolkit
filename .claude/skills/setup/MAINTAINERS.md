@@ -4,14 +4,18 @@
 
 ## What counts as the "home repo"
 
-There is no flag marking the home repo. **Home is, by definition, the repo where the nine canonical core skills (`helm`, `grill-me`, …) live as siblings of this `setup` skill** under `.claude/skills/`. Everywhere else, `templates/` is the source of truth and there is nothing to maintain.
+There is no flag marking the home repo. **Home is, by definition, the repo where the canonical core skills (`grill-me`, `tdd`, … — the `CORE_SKILLS` list) live as siblings of this `setup` skill** under `.claude/skills/`. Everywhere else, `templates/` is the source of truth and there is nothing to maintain.
 
 ## The setup bundle is derived
 
 `/setup` carries two generated inputs so it works without network access or repository-local documentation:
 
-- `templates/` comes from the nine canonical live sibling skills.
+- `templates/` comes from the canonical live sibling skills listed in `CORE_SKILLS`.
 - `references/blueprint.md` comes from the canonical `docs/ai-repo-setup-blueprint.md`.
+
+Everything else in the bundle is **authored here** and has no canonical source to sync from — `assets/`, `references/discovery.md`, `references/repo-knowledge.md`, and `references/migration.md`. Edit those in place.
+
+Adding a core skill means editing `CORE_SKILLS` in **both** `scripts/sync-setup-bundle.sh` and `scripts/verify-install.sh`, and authoring the live skill first — `sync-setup-bundle.sh` derives `templates/` from live siblings and refuses to run when one is missing.
 
 Do not edit either generated copy directly. After editing a canonical source, resync the bundle:
 

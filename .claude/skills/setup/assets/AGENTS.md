@@ -14,16 +14,61 @@ The commands an agent needs to build, run, and **verify** changes — a change i
 
 - **Build:** {{BUILD_CMD}}
 - **Test:** {{TEST_CMD}}
+- **Test (single):** {{TEST_ONE_CMD}}
 - **Run:** {{RUN_CMD}}
 - **Lint:** {{LINT_CMD}}
 - **Verify (must pass before a change is done):** {{VERIFY_CMD}}
 <!-- fill: Fill each from the repo's manifests. If a command genuinely does not apply, write "none".
      If it should exist but could not be determined, write [NEEDS CLARIFICATION: <which command>].
-     Never invent a command. -->
+     Never invent a command.
+     Test (single) is the inner-loop command — one test file or one test by name. Take it from the
+     runner behind the declared test script and its documented selector flag (`vitest run -t <name>`,
+     `pytest -k <expr>`, `go test -run <regex>`, `cargo test <name>`); naming a runner's own flag is
+     composing declared evidence, not inventing. Write "none" only when the repo has no tests. -->
+
+<!-- fill: the four sections below hold repo knowledge that no file in the repo states, or that a
+     file states misleadingly. Write a line only when it passes all four inclusion rules in
+     references/repo-knowledge.md — it is not stated elsewhere, it prevents a nameable mistake,
+     it stays true after the next feature, and it applies across the repo. Write every line that
+     passes. Under each heading, put the costliest mistake first. Leave out any heading with no
+     lines. Write no architecture overview, directory tree, or dependency list. -->
+
+## Conventions that differ from the defaults
+
+{{CONVENTIONS}}
+<!-- fill: Only what contradicts what an agent would assume from the stack's own conventions and
+     this repo's visible config. Name the deviation and, when it is not obvious, the reason — an
+     unexplained rule gets argued with, an explained one gets followed. -->
+
+## Gotchas
+
+{{GOTCHAS}}
+<!-- fill: Failures an agent walks into and cannot diagnose from the error message. Each line: the
+     trigger, then what to do instead. -->
+
+## Boundaries
+
+{{BOUNDARIES}}
+<!-- fill: Actions that look correct here and are not allowed, each with its sanctioned alternative
+     — state the alternative, so attention lands on what to do. Hard limits only; preferences
+     belong under Conventions. -->
+
+## Where things live when it is surprising
+
+{{SURPRISING_LOCATIONS}}
+<!-- fill: Only locations an agent looks for and misses — the file whose name belies its contents,
+     the module outside the obvious tree. One line each, naming the thing and its real home. -->
+
+## Keeping this file healthy
+
+- **Content discipline.** Only always-on guidance that applies across the repo belongs here; procedures live in skills under `.claude/skills/`. For each line, ask: *would removing it cause an agent to make a mistake?* If not, cut it. Anything the repo already shows (architecture, file layout, dependencies) costs context and goes stale without preventing anything.
+- **Self-improvement — so the harness can't hit the same wall twice.** When something breaks (a failed command, a denied permission, a misleading instruction) and it happens a *second* time — or the first time, when the cause is structural and will recur by construction — run **`/harness-fix`**: it diagnoses the cause and routes a durable fix to the narrowest surface that covers it, so fixes stop piling up here.
+<!-- fill: name /harness-fix only when the workflow skills are installed. Otherwise state the loop
+     inline: "…fix the cause — propose the smallest change, confirm it, apply it, and re-run what
+     failed. Place it on the narrowest surface that covers the case; this file is the last resort." -->
 
 <!-- fill: everything below is Setup's optional stance block. Omit it entirely if the choice is declined.
-     The setup:begin/end markers are load-bearing delimiters — keep them. -->
-<!-- setup:begin -->
+     On a re-run, find it by its heading: leave an existing stance in place, and add it only when absent. -->
 ## Working stance — developer-led
 
 The developer owns every technical decision. You sequence and gate; you never decide for them.
@@ -32,12 +77,5 @@ The developer owns every technical decision. You sequence and gate; you never de
 - **Eliminate uncertainty before acting.** When something is ambiguous, ask — don't guess. Mark an unresolved point `[NEEDS CLARIFICATION: …]` and resolve it before building on top of it.
 - **Keep the developer oriented.** Work so they can hold an accurate mental model of what is happening — including *during* execution. Report what changed, and the calls you had to make in the dark.
 
-For any substantial task, drive it through the developer-led loop: type **`/helm <goal>`** (capture intent → plan → execute → reconcile). `/helm` is the structured, full-ceremony form of the stance above.
-<!-- fill: include the /helm sentence above only when the workflow skills are installed. -->
-
-## Keeping this file healthy
-
-- **Content discipline.** Only always-on, broadly-applicable guidance belongs here. Procedures and multi-step workflows live in skills under `.claude/skills/`, loaded on demand. For each line, ask: *would removing it cause an agent to make a mistake?* If not, cut it.
-- **Self-improvement — so the harness can't hit the same wall twice.** When something breaks (a failed command, a denied permission, a misleading instruction) and it happens a *second* time, fix the cause: propose the smallest change, confirm it, apply it. Route the fix to the right surface — a hook, a skill, a config, or this file — not reflexively here.
-- **One canonical source.** This file is the single source of always-on instructions. Copilot loads it natively (`chat.useAgentsMdFile`); Claude Code imports it via the `@AGENTS.md` line in `CLAUDE.md`. Don't copy guidance between harness files.
-<!-- setup:end -->
+For any substantial task: settle intent before planning (`/grill-me` when the goal is fuzzy), plan before building (`/to-spec`; `/to-tickets` when it is too big for one change), and close out with **`/reconcile`** so deviations and the calls made in the dark are visible.
+<!-- fill: include the workflow sentence above only when the workflow skills are installed. -->

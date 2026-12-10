@@ -1,15 +1,15 @@
 ---
 name: to-tickets
-description: Break a plan or conversation into tracer-bullet vertical slices as a work-tree map (_map.md + leaf docs). Local first; mirror to GitHub only when asked. Use when a goal is too big for one change; helm's Plan phase reaches for this on decomposition.
+description: Break a plan or conversation into tracer-bullet vertical slices as a work-tree map (_map.md + leaf docs). Local first; mirror to GitHub only when asked. Use when a goal is too big for one change, or when asked to break work into tickets, slices, or issues.
 ---
 
 # to-tickets
 
-Decompose work into **tracer-bullet** vertical slices. Write helm's work-tree shapes: `_map.md` plus one leaf doc per ticket (see `helm/references/artifacts.md` if present).
+Decompose work into **tracer-bullet** vertical slices. Write a work tree: `_map.md` plus one leaf doc per ticket.
 
 ## Publish policy
 
-1. **Always write local** under `.scratch/<goal-slug>/` — this is the program counter.
+1. **Always write local** under `.scratch/<goal-slug>/`, so the map outlives the session and work can resume from it.
 2. **Also mirror to GitHub** only when the user asks for GitHub, or already pointed at an issue URL/id. If `docs/agents/issue-tracker.md` exists, follow its GitHub conventions for that mirror.
 3. Never skip the local write. Never ask which tracker after a local-only run.
 
@@ -54,7 +54,7 @@ Present a numbered list: **Title · Blocked by · What it delivers**. Ask granul
 2. [pending] <task-slug> — blocked by: 1
 ```
 
-2. **One leaf doc per ticket** at `.scratch/<goal-slug>/<task-slug>.md` — Intent only at creation (Plan comes later when that leaf is planned):
+2. **One leaf doc per ticket** at `.scratch/<goal-slug>/<task-slug>.md` — Intent only at creation (its Plan comes later, via `to-spec`, when that slice is picked up):
 
 ```markdown
 # <ticket title>

@@ -11,7 +11,7 @@
 #                                  exit non-zero if staged content drifted
 set -euo pipefail
 
-CORE_SKILLS=(helm grill-me to-spec to-tickets tdd codebase-design diagnosing-bugs improve-codebase-architecture reconcile)
+CORE_SKILLS=(grill-me to-spec to-tickets tdd codebase-design diagnosing-bugs improve-codebase-architecture reconcile harness-fix)
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SKILLS_DIR=$(cd "$SCRIPT_DIR/../.." && pwd)   # .claude/skills (live, canonical)

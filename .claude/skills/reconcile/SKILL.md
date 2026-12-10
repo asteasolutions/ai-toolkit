@@ -1,6 +1,6 @@
 ---
 name: reconcile
-description: Report the delta between a planned change and what was actually built — deviations, unplanned decisions, whether the result meets the intent, and any docs to update. Use to close out a task before calling it done, whenever a plan or spec was followed; helm's Reconcile phase reaches for this. Especially important after a change that drifted from its plan or made judgment calls the plan did not pin down.
+description: Report the delta between a planned change and what was actually built — deviations, unplanned decisions, whether the result meets the intent, and any docs to update. Use to close out a task before calling it done, whenever a plan or spec was followed. Especially important after a change that drifted from its plan or made judgment calls the plan did not pin down.
 ---
 
 # Reconcile
@@ -20,11 +20,7 @@ Record exactly these, and stop:
 
 If execution matched the plan with no unplanned decisions, the whole reconcile is one line: **"Executed as planned, no deviations."** Resist padding it.
 
-## Then update the program counter
+## When the task is one part of a larger plan
 
-Reconcile is also where the work tree advances:
-
-- Stamp this node's **one-line outcome** into the parent map (`<goal-slug>/_map.md`), so the map carries the whole goal at a glance without the detail. (A single, undecomposed goal has no map — its own Reconcile section is the record.)
-- If a deviation or decision **invalidates a downstream task**, say so plainly and flag the affected tasks for re-planning — one surprise must not silently rot the rest of the plan. Reopen only the affected tasks, not the whole decomposition.
-
-The map is the source of truth a fresh context resumes from; leave it accurate.
+- If a deviation or decision **invalidates a later task**, say so plainly and flag the affected tasks for re-planning — one surprise must not silently rot the rest of the plan. Reopen only the affected tasks, not the whole plan.
+- If the goal was split with `to-tickets`, update its map at `.scratch/<goal-slug>/_map.md`: change this task's `[pending]` to `[done]` and append its **one-line outcome** (`[done] <task-slug> — <outcome>`). The map is what a fresh session resumes from, so leave it accurate. Otherwise, if the plan lives in a file, record the outcome there.

@@ -1,10 +1,12 @@
 ---
 name: helm
-description: Drive a development task — any size — through the developer-led loop (capture intent, plan, execute, reconcile), keeping the developer in control and oriented. Type `/helm <goal>` to start or resume.
+description: Deprecated — drove a task through capture intent, plan, execute, reconcile by invoking other skills. Plan directly instead (plan mode where the harness has one), then use grill-me, to-spec, to-tickets, tdd, diagnosing-bugs, and reconcile on their own.
 disable-model-invocation: true
 ---
 
 # Helm
+
+> **Deprecated — will be removed in a future toolkit release.** The toolkit is retiring router and plan-template skills. Instead: `/grill-me` when intent is fuzzy; `tdd` or `diagnosing-bugs` to build; `/to-spec` or `/to-tickets` to plan; `/reconcile` to close out. Existing `.scratch/<goal-slug>/` work trees remain plain Markdown and can be read directly. If this skill was invoked, tell the developer once that it is deprecated and name the replacement, then continue.
 
 The developer is at the **helm**. You sequence and gate; they decide. Conduct by **invoking the phase skills** — never play their instruments yourself.
 
